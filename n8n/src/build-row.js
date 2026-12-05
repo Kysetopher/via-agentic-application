@@ -20,7 +20,7 @@ try { const r = $('Build LLM request').first().json; mode = r.mode; sourceText =
 
 // codes: machine-readable reasons, so an AI agent can branch without parsing prose
 const finish = (row, invoice, codes) => [{
-  json: { row, response: { status: row.status, notes: row.notes, reason_codes: codes, extraction_mode: mode, row, invoice } },
+  json: { row, response: { status: row.status, notes: row.notes, reason_codes: codes, extraction_mode: mode, text_verified: mode === null ? null : mode === 'text', row, invoice } },
 }];
 
 if (v.fileError) return finish(blank(v.fileError), null, ['FILE_INVALID']);
@@ -38,7 +38,7 @@ const classify = (e) => {
     return ['LLM_TIMEOUT', 'LLM request timed out'];
   if (/ENOTFOUND|ECONNREFUSED|ECONNRESET|EAI_AGAIN|EHOSTUNREACH/i.test(msg))
     return ['LLM_UNREACHABLE', 'LLM endpoint is unreachable (check llm_base_url in Config)'];
-  if (num === 401 || num === 403) return ['LLM_AUTH', 'LLM authentication failed (check the "LLM API key" credential)'];
+  if (num === 401 || num === 403) return ['LLM_AUTH', 'LLM authentication failed (check the API key credential on the Call LLM node)'];
   if (num === 402) return ['LLM_QUOTA', 'LLM provider reports insufficient credits or quota'];
   if (num === 404) return ['LLM_NOT_FOUND', 'LLM endpoint or model not found (check llm_base_url and llm_model in Config)'];
   if (num === 400 || num === 413 || num === 422)
@@ -71,12 +71,16 @@ const isIsoDate = (s) => {
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3]; // rejects 2026-02-31
 };
+// each problem says what is wrong: missing, or the offending value and why it is not acceptable
 const bad = [];
-const str = (k) => { if (inv[k] === undefined || inv[k] === null || String(inv[k]).trim() === '') bad.push(k); else inv[k] = cap(inv[k]); };
+const show = (v) => { const s = typeof v === 'string' ? v : JSON.stringify(v); return s === undefined ? '' : s.length > 40 ? s.slice(0, 40) + '...' : s; };
+const absent = (x) => x === undefined || x === null || String(x).trim() === '';
+const str = (k) => { if (absent(inv[k])) bad.push(`${k} is missing`); else inv[k] = cap(inv[k]); };
 const money = (obj, k, label) => {
   const x = obj[k];
   const n = typeof x === 'number' ? x : (typeof x === 'string' && /^-?\d+(\.\d+)?$/.test(x.trim()) ? Number(x) : NaN);
-  if (!Number.isFinite(n)) bad.push(label); else obj[k] = n;
+  if (Number.isFinite(n)) obj[k] = n;
+  else bad.push(absent(x) ? `${label} is missing` : `${label} "${show(x)}" is not a number`);
 };
 // Vendor is a company name: keep only the first line (real or a literal "\n" the model wrote out), and drop stray
 // leading/trailing symbols such as the "{" a model sometimes leaves behind. Done before the checks so the grounding check sees the clean name.
@@ -84,17 +88,17 @@ if (typeof inv.vendor === 'string') {
   inv.vendor = inv.vendor.split(/\r?\n|\\n/)[0].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}.)]+$/gu, '').trim();
 }
 str('vendor'); str('invoice_number'); str('currency');
-if (inv.currency && !/^[A-Za-z]{3}$/.test(inv.currency)) bad.push('currency');
-if (!isIsoDate(inv.invoice_date)) bad.push('invoice_date');
+if (inv.currency && !/^[A-Za-z]{3}$/.test(inv.currency)) bad.push(`currency "${show(inv.currency)}" is not a 3-letter code`);
+if (!isIsoDate(inv.invoice_date)) bad.push(absent(inv.invoice_date) ? 'invoice_date is missing' : `invoice_date "${show(inv.invoice_date)}" is not a valid YYYY-MM-DD date`);
 money(inv, 'subtotal', 'subtotal'); money(inv, 'tax', 'tax'); money(inv, 'total', 'total');
-if (!Array.isArray(inv.line_items)) bad.push('line_items');
-else if (inv.line_items.length > 500) bad.push('line_items (too many)');
+if (!Array.isArray(inv.line_items)) bad.push('line_items is missing');
+else if (inv.line_items.length > 500) bad.push(`line_items has ${inv.line_items.length} entries (limit 500)`);
 else inv.line_items.forEach((li, i) => {
-  if (!li || typeof li !== 'object') { bad.push(`line_items[${i}]`); return; }
-  if (li.description === undefined || li.description === null) bad.push(`line_items[${i}].description`);
+  if (!li || typeof li !== 'object') { bad.push(`line_items[${i}] is not an object`); return; }
+  if (li.description === undefined || li.description === null) bad.push(`line_items[${i}].description is missing`);
   ['quantity', 'unit_price', 'line_total'].forEach((k) => money(li, k, `line_items[${i}].${k}`));
 });
-if (bad.length) return finish(blank('extraction incomplete or invalid: ' + [...new Set(bad)].slice(0, 12).join(', ')), null, ['EXTRACTION_INVALID']);
+if (bad.length) return finish(blank('extraction incomplete or invalid: ' + [...new Set(bad)].slice(0, 8).join('; ') + (new Set(bad).size > 8 ? ` (+${new Set(bad).size - 8} more)` : '')), null, ['EXTRACTION_INVALID']);
 
 // only whitelisted, validated fields leave this node (extra keys from the model are dropped)
 const invoice = {
@@ -195,31 +199,36 @@ if (sourceText) {
   };
 
   const missing = [];
-  if (!squash.includes(invoice.invoice_number.toLowerCase().replace(/\s/g, ''))) missing.push('invoice_number');
-  if (!flat.includes(invoice.vendor.toLowerCase().replace(/\s+/g, ' '))) missing.push('vendor');
-  if (!has(invoice.total)) missing.push('total');
-  if (!has(invoice.subtotal)) missing.push('subtotal');
-  if (!has(invoice.tax)) missing.push('tax');
-  if (!dateGrounded(invoice.invoice_date)) missing.push('invoice_date');
-  if (!currencyGrounded(invoice.currency)) missing.push('currency');
+  const miss = (label, v) => missing.push(`${label} = ${show(v)}`);
+  if (!squash.includes(invoice.invoice_number.toLowerCase().replace(/\s/g, ''))) miss('invoice_number', invoice.invoice_number);
+  if (!flat.includes(invoice.vendor.toLowerCase().replace(/\s+/g, ' '))) miss('vendor', invoice.vendor);
+  if (!has(invoice.total)) miss('total', invoice.total);
+  if (!has(invoice.subtotal)) miss('subtotal', invoice.subtotal);
+  if (!has(invoice.tax)) miss('tax', invoice.tax);
+  if (!dateGrounded(invoice.invoice_date)) miss('invoice_date', invoice.invoice_date);
+  if (!currencyGrounded(invoice.currency)) miss('currency', invoice.currency);
   invoice.line_items.forEach((li, i) => {
-    if (!has(li.line_total)) missing.push(`line_items[${i}].line_total`);
-    if (!hasValue(li.quantity)) missing.push(`line_items[${i}].quantity`);
-    if (!hasValue(li.unit_price)) missing.push(`line_items[${i}].unit_price`);
-    if (!descGrounded(li.description)) missing.push(`line_items[${i}].description`);
+    if (!has(li.line_total)) miss(`line_items[${i}].line_total`, li.line_total);
+    if (!hasValue(li.quantity)) miss(`line_items[${i}].quantity`, li.quantity);
+    if (!hasValue(li.unit_price)) miss(`line_items[${i}].unit_price`, li.unit_price);
+    if (!descGrounded(li.description)) miss(`line_items[${i}].description`, li.description);
   });
   if (missing.length) {
-    problems.push('values not found in the document text: ' + missing.slice(0, 10).join(', ') + (missing.length > 10 ? ` (+${missing.length - 10} more)` : ''));
+    problems.push('the model returned values that are not in the document text (invented or misread): ' + missing.slice(0, 8).join('; ') + (missing.length > 8 ? ` (+${missing.length - 8} more)` : ''));
     codes.push('UNGROUNDED_VALUES');
   }
 }
+
+// A scan or photo has no text layer, so the grounding check above could not run. Say so on the row (status is unchanged:
+// this is a heads-up for a human, not a failure).
+const info = (mode === 'pdf' || mode === 'image') ? ['extracted from a scan or image; not text-verified'] : [];
 
 const row = {
   vendor: invoice.vendor, invoice_number: invoice.invoice_number, invoice_date: invoice.invoice_date,
   currency: invoice.currency, line_item_count: invoice.line_items.length,
   subtotal: invoice.subtotal, tax: invoice.tax, total: invoice.total,
   status: problems.length ? REVIEW : 'OK',
-  notes: problems.join('; '), // blank when OK, per the template
+  notes: [...problems, ...info].join('; '), // blank when OK and text-verified
   source_file: v.filename,
 };
 return finish(row, invoice, codes);

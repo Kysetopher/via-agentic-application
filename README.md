@@ -33,7 +33,9 @@ For `text` mode the result is also **checked against the document's own text**. 
 | `currency` | the code or its symbol appears (`USD` or `$`, `EUR` or `€`, ...) |
 | each line `description` | at least 80% of its words (3+ letters) appear in the document; hyphenation and spacing are ignored |
 
-That catches invented or misread values. It cannot be done for scans and images, which have no text layer.
+That catches invented or misread values. It cannot be done for scans and images, which have no text layer, so only the arithmetic and format
+checks apply to them. Those rows get the note `extracted from a scan or image; not text-verified` (status is unchanged: it is a heads-up for a human, and
+the response has `"text_verified": false`).
 
 ## Setup (about 5 minutes)
 
@@ -114,6 +116,7 @@ Response (always HTTP 200 once authenticated; check `status`):
   },
   "reason_codes": [],
   "extraction_mode": "text",
+  "text_verified": true,
   "saved_to_workbook": true,
   "invoice": { "vendor": "...", "line_items": [ { "description": "...", "quantity": 4, "unit_price": 28.5, "line_total": 114 } ], "...": "..." }
 }

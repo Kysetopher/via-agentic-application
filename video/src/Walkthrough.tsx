@@ -2,21 +2,23 @@ import React from 'react';
 import { AbsoluteFill, Img, Sequence, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { Canvas } from './Canvas';
 import { C, ROWS } from './data';
+import narration from './narration.json';
 
 export const FPS = 30;
 const s = (sec: number) => Math.round(sec * FPS);
 
 const SCENES = [
-  { id: 'title', sec: 4 },
+  { id: 'title', sec: 3 },
   { id: 'brief', sec: 9 },
   { id: 'overview', sec: 6 },
   { id: 'tour', sec: 14 },
-  { id: 'intake', sec: 18 },
+  { id: 'intake', sec: 16 },
   { id: 'extract', sec: 30 },
-  { id: 'write', sec: 18 },
+  { id: 'write', sec: 16 },
   { id: 'config', sec: 20 },
   { id: 'results', sec: 26 },
-  { id: 'runs', sec: 8 },
+  { id: 'flag', sec: 9 },
+  { id: 'runs', sec: 7 },
   { id: 'limits', sec: 8 },
   { id: 'ai', sec: 9 },
 ];
@@ -112,10 +114,10 @@ const Stage: React.FC<{ kicker: string; title: string; items: Item[] }> = ({ kic
   return (
     <Frame>
       <Heading kicker={kicker} title={title} />
-      <div style={{ position: 'absolute', left: 0, top: 150, transform: 'scale(0.86)', transformOrigin: 'top left' }}>
+      <div style={{ position: 'absolute', left: 0, top: 130, transform: 'scale(0.95)', transformOrigin: 'top left' }}>
         <Canvas focus={current?.nodes} />
       </div>
-      <div style={{ position: 'absolute', left: 80, right: 80, top: 650 }}>
+      <div style={{ position: 'absolute', left: 80, right: 80, top: 715 }}>
         {items.map((it, i) => {
           const visible = f >= s(it.at);
           const isCur = current === it;
@@ -139,9 +141,9 @@ const Intake: React.FC = () => (
     title="Nothing reaches the model until the file is trusted"
     items={[
       { at: 1, title: 'Webhook + API key', body: 'POST /webhook/invoices needs an X-API-Key header; the key is an n8n credential', nodes: ['webhook'] },
-      { at: 5, title: 'One Config node', body: 'model, base URL, timeout and every limit live here; nothing else hard-codes them', nodes: ['config'] },
-      { at: 9.5, title: 'File type from the bytes', body: 'sniffed from the file header, never the filename; size, page and image-size caps checked', nodes: ['validate'] },
-      { at: 15, title: 'Bad file → Needs review', body: 'the "no" branch skips the model and still writes a row, so nothing is lost', nodes: ['fileok', 'buildrow'] },
+      { at: 4.5, title: 'One Config node', body: 'model, base URL, timeout and every limit live here; nothing else hard-codes them', nodes: ['config'] },
+      { at: 8, title: 'File type from the bytes', body: 'sniffed from the file header, never the filename; size, page and image-size caps checked', nodes: ['validate'] },
+      { at: 12, title: 'Bad file → Needs review', body: 'the "no" branch skips the model and still writes a row, so nothing is lost', nodes: ['fileok', 'buildrow'] },
     ]}
   />
 );
@@ -156,7 +158,7 @@ const Extract: React.FC = () => (
       { at: 9, title: 'Page cap', body: 'more than 10 pages is rejected before any model call: the abuse guard', nodes: ['pages', 'buildrow'] },
       { at: 13, title: 'One call, strict JSON schema', body: 'any OpenAI-compatible endpoint; structured output; one try, 150 s timeout', nodes: ['req', 'llm'] },
       { at: 17, title: 'Arithmetic check', body: 'line items must sum to the subtotal; subtotal + tax must equal the total', nodes: ['buildrow'] },
-      { at: 21, title: 'Grounding check', body: 'text mode: every number, date, currency and description must appear in the document', nodes: ['buildrow'] },
+      { at: 21, title: 'Grounding check', body: 'text mode: every number, date, currency and description must appear in the document; scans get a "not text-verified" note', nodes: ['buildrow'] },
       { at: 25, title: 'Failures are reason codes', body: 'LLM_QUOTA, LLM_TIMEOUT, TOTAL_MISMATCH…: short generic notes, no provider text leaks', nodes: ['llm', 'buildrow'] },
     ]}
   />
@@ -168,9 +170,9 @@ const Write: React.FC = () => (
     title="Append one row, never clobber the workbook"
     items={[
       { at: 1, title: 'Read, then append', body: 'existing rows are read back and the new row is added at the end', nodes: ['readwb', 'exists', 'existing', 'append'] },
-      { at: 5, title: 'Safe to write?', body: 'if an existing workbook could not be read, it is never overwritten (WORKBOOK_READ_FAILED)', nodes: ['safe', 'final'] },
-      { at: 9, title: 'Make and write the .xlsx', body: 'one sheet, one row per invoice, with status and notes columns', nodes: ['makexlsx', 'write'] },
-      { at: 13, title: 'Documented JSON back', body: 'status, notes, row, invoice, extraction_mode: the bonus', nodes: ['final', 'respond'] },
+      { at: 4.5, title: 'Safe to write?', body: 'if an existing workbook could not be read, it is never overwritten (WORKBOOK_READ_FAILED)', nodes: ['safe', 'final'] },
+      { at: 8, title: 'Make and write the .xlsx', body: 'one sheet, one row per invoice, with status and notes columns', nodes: ['makexlsx', 'write'] },
+      { at: 12, title: 'Documented JSON back', body: 'status, notes, row, invoice, extraction_mode: the bonus', nodes: ['final', 'respond'] },
     ]}
   />
 );
@@ -221,7 +223,9 @@ const Results: React.FC = () => {
     status: r.status,
     notes: r.note,
     row: { vendor: r.vendor, invoice_number: r.no, invoice_date: r.date, currency: r.cur, subtotal: r.sub, tax: r.tax, total: r.total },
+    reason_codes: r.code ? [r.code] : [],
     extraction_mode: r.mode,
+    text_verified: r.mode === 'text',
   };
   const json = JSON.stringify(resp, null, 2);
   const chars = Math.floor(interpolate(local, [s(1.6), s(5.4)], [0, json.length], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }));
@@ -260,7 +264,7 @@ const Results: React.FC = () => {
             </tbody>
           </table>
           <Fade at={s(2.5) + 60} style={{ marginTop: 40, fontSize: 30, color: C.dim, lineHeight: 1.5 }}>
-            The scanned invoice is flagged because its printed total (579.61) is <b style={{ color: C.amber }}>3.00 more</b> than subtotal + tax (576.61). The flow kept the printed numbers and wrote the doubt into <b style={{ color: C.text }}>Notes</b>.
+            The scanned invoice is flagged because its printed total (579.61) is <b style={{ color: C.amber }}>3.00 more</b> than subtotal + tax (576.61). The flow kept the printed numbers and wrote the reason into <b style={{ color: C.text }}>Notes</b>, plus a heads-up that scans are not text-verified.
           </Fade>
         </div>
       </Frame>
@@ -275,19 +279,21 @@ const Results: React.FC = () => {
         </div>
       </Fade>
       <div style={{ position: 'absolute', left: 80, top: 290, width: 1100, height: 700 }}>
-        <pre style={{ margin: 0, fontFamily: mono, fontSize: 25, lineHeight: 1.45, color: C.text, background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: 26, height: 640, overflow: 'hidden', opacity: local > s(1.2) ? 1 : 0 }}>
+        <pre style={{ margin: 0, whiteSpace: 'pre-wrap', fontFamily: mono, fontSize: 25, lineHeight: 1.45, color: C.text, background: C.panel, border: `1px solid ${C.line}`, borderRadius: 12, padding: 26, height: 640, overflow: 'hidden', opacity: local > s(1.2) ? 1 : 0 }}>
           {json.slice(0, chars)}
         </pre>
       </div>
-      <Fade key={'b' + idx} at={s(5.4)} style={{ position: 'absolute', left: 1240, top: 300, width: 600 }}>
-        <div style={{ fontSize: 24, color: C.dim, letterSpacing: 2, fontWeight: 700 }}>RESULT</div>
-        <div style={{ marginTop: 14 }}><Badge ok={r.status === 'OK'} /></div>
-        <div style={{ fontSize: 28, marginTop: 24, lineHeight: 1.45 }}>
-          Mode <b style={{ color: C.blue }}>{r.mode}</b>{r.mode === 'text' ? ': only the text layer was sent' : ': no text layer, so the PDF itself was sent'}
-        </div>
-        {r.note && <div style={{ fontSize: 26, marginTop: 20, color: C.amber, lineHeight: 1.45 }}>{r.note}</div>}
-        <div style={{ fontSize: 20, marginTop: 28, color: C.dim }}>Free model: response times vary from 15 to 117 s (shown sped up).</div>
+      <Fade key={'th' + idx} at={s(0.4)} style={{ position: 'absolute', left: 1240, top: 290 }}>
+        <Img src={staticFile(`footage/inv-0${idx + 1}.png`)} style={{ width: 420, borderRadius: 8, border: `1px solid ${C.line}`, boxShadow: '0 12px 40px rgba(0,0,0,.5)' }} />
+        <div style={{ color: C.dim, fontSize: 20, marginTop: 10 }}>{r.file}</div>
       </Fade>
+      <Fade key={'b' + idx} at={s(5)} style={{ position: 'absolute', left: 1690, top: 290, width: 200 }}>
+        <Badge ok={r.status === 'OK'} />
+        <div style={{ fontSize: 24, marginTop: 18, lineHeight: 1.4 }}>mode <b style={{ color: C.blue }}>{r.mode}</b></div>
+        <div style={{ fontSize: 20, marginTop: 6, color: C.dim, lineHeight: 1.35 }}>{r.mode === 'text' ? 'text layer only' : 'whole PDF sent'}</div>
+        <div style={{ fontSize: 20, marginTop: 16, color: r.mode === 'text' ? C.green : C.amber, lineHeight: 1.35 }}>{r.mode === 'text' ? 'text-verified' : 'not text-verified'}</div>
+      </Fade>
+      <div style={{ position: 'absolute', left: 80, top: 948, width: 1000, fontSize: 21, color: C.dim }}>Free model, 15 to 117 s per invoice in my runs.</div>
     </Frame>
   );
 };
@@ -307,7 +313,7 @@ const Limits: React.FC = () => (
     <div style={{ position: 'absolute', left: 980, top: 190, width: 860 }}>
       <div style={{ color: C.amber, fontWeight: 700, letterSpacing: 2, fontSize: 20, marginBottom: 18 }}>KNOWN LIMITS</div>
       {[
-        'Scans and photos can\'t be grounded: they have no text layer to check against',
+        'Scans and photos can\'t be text-verified (no text layer), so those rows carry a "not text-verified" note',
         'Free model is slower and weaker on scans; a paid model is one Config change',
         'No local OCR built in (mistral-ocr or a sidecar would add it)',
         'One try per invoice: callers retry on rate limit or timeout',
@@ -370,22 +376,69 @@ const Runs: React.FC = () => (
     <Heading kicker="In n8n" title="Every run is logged: green means the node succeeded" />
     <div style={{ position: 'absolute', left: 160, top: 140 }}>
       <Shot src="exec-zoom.png" w={1600} z0={1} z1={1.08} ox={0.6} oy={0.6} dur={s(8)} />
-      <Fade at={20} style={{ position: 'absolute', right: 24, bottom: 24, background: 'rgba(14,17,22,.88)', border: `1px solid ${C.green}`, color: C.text, fontSize: 28, fontWeight: 700, padding: '8px 22px', borderRadius: 12 }}>Sample 2 (multi-page, text mode): succeeded in 41 s</Fade>
+      <Fade at={20} style={{ position: 'absolute', right: 24, bottom: 24, background: 'rgba(14,17,22,.88)', border: `1px solid ${C.green}`, color: C.text, fontSize: 28, fontWeight: 700, padding: '8px 22px', borderRadius: 12 }}>Sample 3 (scan, PDF mode): succeeded in 19 s</Fade>
     </div>
   </Frame>
 );
 
-const MAP: Record<string, React.FC> = { title: Title, brief: Brief, overview: Overview, intake: Intake, extract: Extract, write: Write, config: Config, results: Results, tour: Tour, runs: Runs, limits: Limits, ai: AI };
+const Flag: React.FC = () => {
+  const f = useCurrentFrame();
+  const a = (at: number) => interpolate(f, [at, at + 14], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' });
+  const W = 700;
+  const k = W / 1105;
+  return (
+    <Frame>
+      <Heading kicker="Why Cedarfold is flagged" title="The invoice's own total is wrong by 3.00" />
+      <div style={{ position: 'absolute', left: 80, top: 130 }}>
+        <Img src={staticFile('footage/inv-03.png')} style={{ width: W, borderRadius: 8, boxShadow: '0 12px 40px rgba(0,0,0,.5)' }} />
+        <div style={{ position: 'absolute', left: 672 * k, top: 770 * k, width: 322 * k, height: 112 * k, border: `4px solid ${C.amber}`, borderRadius: 8, opacity: a(30) }} />
+      </div>
+      <div style={{ position: 'absolute', left: 900, top: 190, width: 940, fontSize: 36, lineHeight: 1.6 }}>
+        <Fade at={20}>Line items: 170.00 + 110.00 + 73.60 + 91.50 + 88.80 = <b>533.90</b> <span style={{ color: C.green }}>✓ matches the subtotal</span></Fade>
+        <Fade at={50}>Tax at 8%: <b>42.71</b> <span style={{ color: C.green }}>✓</span></Fade>
+        <Fade at={80}>533.90 + 42.71 = <b style={{ color: C.text }}>576.61</b></Fade>
+        <Fade at={110}>Printed total due: <b style={{ color: C.amber }}>579.61</b></Fade>
+        <Fade at={140} style={{ marginTop: 18, fontSize: 40 }}><b style={{ color: C.amber }}>Difference 3.00 → Needs review</b></Fade>
+        <Fade at={175} style={{ marginTop: 22, fontSize: 25, color: C.dim, lineHeight: 1.5 }}>The model read every number correctly, so the flag comes from the invoice, not a misread. The workflow kept the printed numbers and wrote the reason into Notes.</Fade>
+      </div>
+    </Frame>
+  );
+};
 
-export const Walkthrough: React.FC = () => {
+const MAP: Record<string, React.FC> = { title: Title, brief: Brief, overview: Overview, intake: Intake, extract: Extract, write: Write, config: Config, results: Results, flag: Flag, tour: Tour, runs: Runs, limits: Limits, ai: AI };
+
+const CaptionBar: React.FC<{ lines: [number, string][] }> = ({ lines }) => {
+  const f = useCurrentFrame();
+  let cur = -1;
+  lines.forEach(([at], i) => { if (f >= s(at)) cur = i; });
+  if (cur < 0) return null;
+  const a = interpolate(f - s(lines[cur][0]), [0, 8], [0, 1], { extrapolateRight: 'clamp' });
+  return (
+    <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 150, background: '#0a0d11', borderTop: `1px solid ${C.line}`, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 120px' }}>
+      <div style={{ opacity: a, fontSize: 38, lineHeight: 1.35, textAlign: 'center', color: C.text, fontFamily: font, maxWidth: 1600 }}>{lines[cur][1]}</div>
+    </div>
+  );
+};
+
+export const Walkthrough: React.FC<{ captions?: boolean }> = ({ captions = false }) => {
   let from = 0;
   return (
-    <AbsoluteFill>
+    <AbsoluteFill style={{ background: C.bg }}>
       {SCENES.map((sc) => {
         const C2 = MAP[sc.id];
+        const lines = (narration as unknown as Record<string, [number, string][]>)[sc.id] || [];
         const el = (
           <Sequence key={sc.id} from={from} durationInFrames={s(sc.sec)}>
-            <C2 />
+            {captions ? (
+              <>
+                <AbsoluteFill style={{ transform: 'scale(0.86)', transformOrigin: '50% 0' }}>
+                  <C2 />
+                </AbsoluteFill>
+                <CaptionBar lines={lines} />
+              </>
+            ) : (
+              <C2 />
+            )}
           </Sequence>
         );
         from += s(sc.sec);

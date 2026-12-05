@@ -37,7 +37,7 @@ const nodes = [
   },
   {
     id: 'n-config', name: 'Config', type: 'n8n-nodes-base.set', typeVersion: 3.4, position: [220, 300],
-    notes: 'THE ONE CONFIG SPOT. Change llm_base_url / llm_model here to swap the AI. The API key is NOT here: it lives in the "LLM API key" credential.',
+    notes: 'THE ONE CONFIG SPOT. Change llm_base_url / llm_model here to swap the AI. The API key is NOT here: it lives in the credential on the Call LLM node.',
     notesInFlow: true,
     parameters: {
       assignments: {
@@ -184,7 +184,7 @@ const nodes = [
   },
   {
     id: 'n-note1', name: 'Note: config', type: 'n8n-nodes-base.stickyNote', typeVersion: 1, position: [180, 80],
-    parameters: { width: 300, height: 180, content: '## Swap the AI here\nEdit **llm_base_url** and **llm_model** in the Config node (any OpenAI-compatible endpoint that accepts PDFs). The key is in the **LLM API key** credential, never in this file.' },
+    parameters: { width: 300, height: 180, content: '## Swap the AI here\nEdit **llm_base_url** and **llm_model** in the Config node (any OpenAI-compatible endpoint that accepts PDFs). The key is in the credential on the **Call LLM** node, never in this file.' },
   },
   {
     id: 'n-note2', name: 'Note: review', type: 'n8n-nodes-base.stickyNote', typeVersion: 1, position: [1260, 80],

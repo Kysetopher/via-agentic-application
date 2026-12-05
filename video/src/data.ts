@@ -60,9 +60,9 @@ export const EDGES: [string, string, 'main' | 'no'][] = [
 ];
 
 export const ROWS = [
-  { vendor: 'Fennwick Office Goods LLC', no: 'FOG-2026-01482', date: '2026-11-12', cur: 'USD', items: 4, sub: 557.25, tax: 45.97, total: 603.22, status: 'OK', note: '', file: 'invoice-01-clean.pdf', mode: 'text' },
-  { vendor: 'Weisshorn Komponenten GmbH', no: 'WH-2026-7781', date: '2026-10-28', cur: 'EUR', items: 12, sub: 1378.31, tax: 261.88, total: 1640.19, status: 'OK', note: '', file: 'invoice-02-multipage.pdf', mode: 'text' },
-  { vendor: 'Cedarfold Packaging Co.', no: 'CFP-26-3904', date: '2026-11-03', cur: 'USD', items: 5, sub: 533.9, tax: 42.71, total: 579.61, status: 'Needs review', note: 'subtotal + tax = 576.61 but printed total is 579.61', file: 'invoice-03-scan.pdf', mode: 'pdf' },
+  { vendor: 'Fennwick Office Goods LLC', no: 'FOG-2026-01482', date: '2026-11-12', cur: 'USD', items: 4, sub: 557.25, tax: 45.97, total: 603.22, status: 'OK', note: '', code: '', file: 'invoice-01-clean.pdf', mode: 'text' },
+  { vendor: 'Weisshorn Komponenten GmbH', no: 'WH-2026-7781', date: '2026-10-28', cur: 'EUR', items: 12, sub: 1378.31, tax: 261.88, total: 1640.19, status: 'OK', note: '', code: '', file: 'invoice-02-multipage.pdf', mode: 'text' },
+  { vendor: 'Cedarfold Packaging Co.', no: 'CFP-26-3904', date: '2026-11-03', cur: 'USD', items: 5, sub: 533.9, tax: 42.71, total: 579.61, status: 'Needs review', note: 'subtotal + tax = 576.61 but printed total is 579.61; extracted from a scan or image; not text-verified', code: 'TOTAL_MISMATCH', file: 'invoice-03-scan.pdf', mode: 'pdf' },
 ];
 
 export const C = {
