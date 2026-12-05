@@ -7,8 +7,8 @@ invoice to an `.xlsx` file. Anything unreadable or inconsistent becomes a **Need
 POST /webhook/invoices -> Config -> Validate file -> File OK? --no--------------------------------------+
                                                        | yes                                            |
                                                   PDF? |                                                v
-                          yes: PDF to binary -> Extract PDF text -+-> Build LLM request -> Call LLM -> Build row
-                          no (image) -----------------------------+                                       |
+   yes: PDF to binary -> Extract PDF text -> Within page limit? -+-> Build LLM request -> Call LLM -> Build row
+   no (image) -------------------------------------------------+   (too long: straight to Build row)  |
                                                                   Read workbook -> Append row -> Safe to write? -> Make xlsx
                                                                   -> Write workbook -> Finalize response -> Respond (JSON)
 ```
@@ -21,8 +21,19 @@ POST /webhook/invoices -> Config -> Validate file -> File OK? --no--------------
 | PDF without text (a scan) | `pdf` | the PDF as a file attachment |
 | PNG / JPEG | `image` | the image |
 
-For `text` mode the result is also **checked against the document's own text**: the invoice number, vendor, subtotal, tax, total and every line
-total must appear in it, otherwise the row is `Needs review` (`UNGROUNDED_VALUES`). That catches invented or misread values. It cannot be done for scans and images.
+For `text` mode the result is also **checked against the document's own text**. Every value the model returns must be found in it, otherwise the row is
+`Needs review` (`UNGROUNDED_VALUES`, with the field names in `notes`):
+
+| Field | Counts as found when |
+|---|---|
+| `invoice_number`, `vendor` | the text appears in the document |
+| `subtotal`, `tax`, `total`, each `line_total` | the number is printed (`1.378,31` and `1,378.31` both match) |
+| `quantity`, `unit_price` (each line) | the number is printed as a value (`8,40` matches 8.4) |
+| `invoice_date` | the date is printed in any common form: `12 November 2026`, `28.10.2026`, `11/12/2026`, `2026-11-12` (English and German month names). Numeric day/month order is ambiguous, so either order is accepted |
+| `currency` | the code or its symbol appears (`USD` or `$`, `EUR` or `€`, ...) |
+| each line `description` | at least 80% of its words (3+ letters) appear in the document; hyphenation and spacing are ignored |
+
+That catches invented or misread values. It cannot be done for scans and images, which have no text layer.
 
 ## Setup (about 5 minutes)
 
@@ -57,6 +68,9 @@ Everything is in one place: the **Config** node.
 | `pdf_engine` | OpenRouter only: PDF parser (`mistral-ocr`, `pdf-text`, `native`) for scanned PDFs when the model can't read PDFs natively. Leave blank otherwise | blank |
 | `text_first` | Read a PDF's text layer and send only the text when it has enough. `false` always sends the PDF itself | `true` |
 | `min_text_chars` | How much extracted text counts as "has a text layer" | `200` |
+| `max_pdf_mb` | Largest accepted upload | `15` |
+| `max_pages` | Longest accepted PDF. Longer ones are rejected before any model call (`FILE_INVALID`) | `10` |
+| `max_image_megapixels` | Largest accepted PNG/JPEG, read from the file header (a 12 MP phone photo is fine; 6000x4000 = 24 MP is not) | `20` |
 
 To switch to OpenAI directly: `llm_base_url = https://api.openai.com/v1`, `llm_model = gpt-4o-mini`, and put your OpenAI key in the
 `LLM API key` credential. No other node changes.
@@ -67,6 +81,8 @@ is guaranteed to have the right shape. On OpenRouter, filter the model list by t
 `provider.require_parameters` so OpenRouter only routes to providers that honour it instead of silently ignoring the schema. A model without
 support will be rejected by the provider (you'll see `LLM_REQUEST_REJECTED`). Structured output guarantees shape, not truth: the arithmetic and
 grounding checks still run on every reply.
+
+The default is a free model, `nvidia/nemotron-3.5-super-vl:free`, so the workflow runs with no credits. It reads text PDFs well but is less reliable on scans and photos (the vendor can come back messy; a cleanup step trims it). For better accuracy on scans use a stronger paid model such as `google/gemini-3.5-flash`.
 
 Any structured-output text model works for PDFs that have text. Scans, PNGs and JPEGs also need a model that accepts PDFs or images (Gemini and
 GPT-4o-class models do through OpenRouter); for a text-only model set `pdf_engine` to OCR scanned PDFs first.
@@ -136,6 +152,18 @@ Sample result: `invoice-03-scan.pdf` prints a total of 579.61, but its subtotal 
 Columns match `data/output-template.xlsx` exactly: `vendor, invoice_number, invoice_date, currency, line_item_count, subtotal, tax, total,
 status, notes, source_file`. The *Invoices* sheet is created on the first run and each invoice appends a row. The path is `xlsx_path` in Config.
 
+## Abuse limits
+
+Every accepted upload can cost money, so the workflow bounds what a caller can send: a webhook key is required, files over `max_pdf_mb` are rejected,
+PDFs over `max_pages` are rejected (counted from the file, then again from the parsed document), images over `max_image_megapixels` are rejected,
+only the first 40,000 characters of a text layer are sent, and each upload costs at most one model call (no retries). Rejected files return
+`FILE_INVALID` and never reach the model. There is no per-minute rate limit in n8n itself: put a reverse proxy in front if the webhook is exposed,
+and set a spending cap on the LLM account.
+
+**OCR for scans.** Scans and photos go to a vision-capable model. Cheaper text-only OCR is possible (`pdf_engine = mistral-ocr` for scanned PDFs, or a
+separate OCR container called from an HTTP Request node), but local OCR is not built in: n8n has no OCR node, its Execute Command node is disabled by
+default, and the stock Docker image has no Tesseract. It is left out to keep setup to `docker compose up`.
+
 ## Known limits
 
 - One workbook writer at a time: two simultaneous uploads can race on the read-modify-write. Fine for demos; use a queue or a database for volume.
@@ -145,7 +173,7 @@ status, notes, source_file`. The *Invoices* sheet is created on the first run an
 - Files over 15 MB are rejected (`max_pdf_mb` in Config). Very large multi-page invoices may exceed a model's context.
 - PDF text extraction can flatten table columns. The grounding check and the arithmetic check catch wrong reads, but a `Needs review` on a text PDF
   can mean "layout confused the text model": set `text_first` to `false` to send the PDF itself instead.
-- The grounding check compares numbers and names, not dates or line descriptions.
+- The grounding check is lenient on purpose (a shortened description or a day/month swap on an ambiguous numeric date can pass), and it only runs on PDFs with a text layer.
 - Amounts are expected in plain numbers; ambiguous number formats rely on the model following the prompt.
 
 ## Running without Docker

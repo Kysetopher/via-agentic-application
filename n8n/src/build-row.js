@@ -25,6 +25,11 @@ const finish = (row, invoice, codes) => [{
 
 if (v.fileError) return finish(blank(v.fileError), null, ['FILE_INVALID']);
 
+// Real page count from the parser ("Within page limit?" routes over-long PDFs straight here, so no model call is made)
+let pageCount = null;
+try { pageCount = Number($('Extract PDF text').first().json.numpages); } catch (e) { /* not a PDF, or the parser gave no count */ }
+if (pageCount > Number(cfg.max_pages)) return finish(blank(`PDF has too many pages (${pageCount}; limit ${cfg.max_pages})`), null, ['FILE_INVALID']);
+
 // ---- LLM failure -> generic, actionable message (no provider text) ----
 const classify = (e) => {
   const msg = typeof e === 'string' ? e : String(e?.message ?? '');
@@ -73,6 +78,11 @@ const money = (obj, k, label) => {
   const n = typeof x === 'number' ? x : (typeof x === 'string' && /^-?\d+(\.\d+)?$/.test(x.trim()) ? Number(x) : NaN);
   if (!Number.isFinite(n)) bad.push(label); else obj[k] = n;
 };
+// Vendor is a company name: keep only the first line (real or a literal "\n" the model wrote out), and drop stray
+// leading/trailing symbols such as the "{" a model sometimes leaves behind. Done before the checks so the grounding check sees the clean name.
+if (typeof inv.vendor === 'string') {
+  inv.vendor = inv.vendor.split(/\r?\n|\\n/)[0].replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}.)]+$/gu, '').trim();
+}
 str('vendor'); str('invoice_number'); str('currency');
 if (inv.currency && !/^[A-Za-z]{3}$/.test(inv.currency)) bad.push('currency');
 if (!isIsoDate(inv.invoice_date)) bad.push('invoice_date');
@@ -128,15 +138,78 @@ if (sourceText) {
     if (!/[.,]\d{2}$/.test(t)) printed.add(d + '00'); // "168" printed without decimals == 168.00
   }
   const has = (n) => printed.has(Math.abs(n).toFixed(2).replace('.', ''));
+
+  // every number printed in the document as an actual VALUE, under both readings of a separator
+  // ("8,40" -> 8.4, "1.378,31" -> 1378.31, "1.399" -> 1399 and 1.399). Used for quantities and unit prices.
+  const key = (x) => Math.round(Math.abs(x) * 10000) / 10000;
+  const values = new Set();
+  for (const tok of sourceText.match(/\d[\d.,]*/g) || []) {
+    const t = tok.replace(/[.,]+$/, '');
+    values.add(key(Number(t.replace(/\D/g, ''))));
+    const m = /^(.*)[.,](\d{1,3})$/.exec(t);
+    if (m) values.add(key(Number(m[1].replace(/\D/g, '') + '.' + m[2])));
+  }
+  const hasValue = (n) => values.has(key(n));
+
+  // date: the ISO date must be printed in some common form (12 November 2026, 28.10.2026, 11/12/2026, 2026-11-12 ...).
+  // Numeric day/month order cannot be told apart, so either order is accepted for dates like 05.11.2026.
+  const dateGrounded = (iso) => {
+    const [y, mo, d] = iso.split('-').map(Number);
+    if (flat.includes(iso)) return true;
+    const yy = String(y).slice(2);
+    for (const m of flat.matchAll(/(?<!\d)(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d{2})(?!\d)/g)) {
+      const [a, b] = [Number(m[1]), Number(m[2])];
+      if (((a === d && b === mo) || (a === mo && b === d)) && (m[3] === String(y) || m[3] === yy)) return true;
+    }
+    for (const m of flat.matchAll(/(?<!\d)(\d{4})[./-](\d{1,2})[./-](\d{1,2})(?!\d)/g)) {
+      if (Number(m[1]) === y && Number(m[2]) === mo && Number(m[3]) === d) return true;
+    }
+    const MONTHS = [
+      ['jan', 'january', 'januar'], ['feb', 'february', 'februar'], ['mar', 'march', 'märz', 'maerz'], ['apr', 'april'],
+      ['may', 'mai'], ['jun', 'june', 'juni'], ['jul', 'july', 'juli'], ['aug', 'august'], ['sep', 'sept', 'september'],
+      ['oct', 'october', 'okt', 'oktober'], ['nov', 'november'], ['dec', 'december', 'dez', 'dezember'],
+    ][mo - 1];
+    const name = `(?:${MONTHS.join('|')})`;
+    const day = `0?${d}(?:st|nd|rd|th)?`;
+    return new RegExp(`(?<!\\d)${day}\\.?\\s+(?:of\\s+)?${name}\\.?,?\\s+${y}(?!\\d)`).test(flat)
+      || new RegExp(`${name}\\.?\\s+${day},?\\s+${y}(?!\\d)`).test(flat);
+  };
+
+  // currency: the ISO code, or its symbol/name, appears in the document
+  const SYMBOLS = {
+    USD: ['$', 'dollar'], EUR: ['€', 'euro'], GBP: ['£', 'pound'], JPY: ['¥', 'yen'], CNY: ['¥', 'yuan', 'rmb'], INR: ['₹', 'rupee'],
+    CAD: ['$'], AUD: ['$'], NZD: ['$'], MXN: ['$'], SGD: ['$'], HKD: ['$'], CHF: ['fr.'], SEK: ['kr'], NOK: ['kr'], DKK: ['kr'],
+  };
+  const currencyGrounded = (code) => {
+    const c = code.toLowerCase();
+    if (new RegExp(`(?<![a-z])${c}(?![a-z])`).test(flat)) return true;
+    return (SYMBOLS[code] || []).some((s) => flat.includes(s));
+  };
+
+  // description: most of its words must appear in the document (hyphenation and spacing ignored; short words skipped)
+  const letters = flat.replace(/[^\p{L}\p{N}]/gu, '');
+  const descGrounded = (desc) => {
+    const words = String(desc).toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((w) => w.length >= 3);
+    if (!words.length) return true;
+    return words.filter((w) => letters.includes(w)).length / words.length >= 0.8;
+  };
+
   const missing = [];
   if (!squash.includes(invoice.invoice_number.toLowerCase().replace(/\s/g, ''))) missing.push('invoice_number');
   if (!flat.includes(invoice.vendor.toLowerCase().replace(/\s+/g, ' '))) missing.push('vendor');
   if (!has(invoice.total)) missing.push('total');
   if (!has(invoice.subtotal)) missing.push('subtotal');
   if (!has(invoice.tax)) missing.push('tax');
-  invoice.line_items.forEach((li, i) => { if (!has(li.line_total)) missing.push(`line_items[${i}].line_total`); });
+  if (!dateGrounded(invoice.invoice_date)) missing.push('invoice_date');
+  if (!currencyGrounded(invoice.currency)) missing.push('currency');
+  invoice.line_items.forEach((li, i) => {
+    if (!has(li.line_total)) missing.push(`line_items[${i}].line_total`);
+    if (!hasValue(li.quantity)) missing.push(`line_items[${i}].quantity`);
+    if (!hasValue(li.unit_price)) missing.push(`line_items[${i}].unit_price`);
+    if (!descGrounded(li.description)) missing.push(`line_items[${i}].description`);
+  });
   if (missing.length) {
-    problems.push('values not found in the document text: ' + missing.slice(0, 8).join(', '));
+    problems.push('values not found in the document text: ' + missing.slice(0, 10).join(', ') + (missing.length > 10 ? ` (+${missing.length - 10} more)` : ''));
     codes.push('UNGROUNDED_VALUES');
   }
 }

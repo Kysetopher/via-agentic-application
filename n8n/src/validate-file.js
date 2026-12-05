@@ -12,6 +12,28 @@ const sniff = (b) => {
   return null;
 };
 
+// Cost guards (read from the file itself, no extra libraries):
+//  - image: pixel size from the PNG/JPEG header; a huge image is what makes a vision call expensive
+//  - PDF: page-object count. This is a first, cheap check; "Within page limit?" re-checks with the real page count after parsing,
+//    which also covers PDFs whose page objects are compressed and invisible to this scan.
+const MAX_PAGES = Number(cfg.max_pages);
+const MAX_MEGAPIXELS = Number(cfg.max_image_megapixels);
+const imageSize = (b, mime) => {
+  try {
+    if (mime === 'image/png') return b.length >= 24 ? [b.readUInt32BE(16), b.readUInt32BE(20)] : null;
+    let i = 2;
+    while (i + 9 < b.length) {
+      if (b[i] !== 0xff) { i++; continue; }
+      const m = b[i + 1];
+      if (m === 0xff) { i++; continue; }
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return [b.readUInt16BE(i + 7), b.readUInt16BE(i + 5)]; // [width, height]
+      i += 2 + b.readUInt16BE(i + 2);
+    }
+  } catch (e) { /* fall through */ }
+  return null;
+};
+const countPages = (b) => (b.toString('latin1').match(/\/Type\s*\/Page(?![A-Za-z])/g) || []).length;
+
 let filename = 'invoice.pdf';
 let buf = null;
 let fileError = '';
@@ -45,7 +67,16 @@ if (!fileError) {
   else {
     const t = sniff(buf);
     if (!t) fileError = 'not a PDF, PNG or JPEG file';
-    else [kind, mime] = t;
+    else {
+      [kind, mime] = t;
+      if (kind === 'image') {
+        const dim = imageSize(buf, mime);
+        if (!dim || !dim[0] || !dim[1]) fileError = 'could not read the image size (corrupt image?)';
+        else if ((dim[0] * dim[1]) / 1e6 > MAX_MEGAPIXELS) fileError = `image too large (${dim[0]}x${dim[1]} px; limit ${MAX_MEGAPIXELS} megapixels)`;
+      } else if (countPages(buf) > MAX_PAGES) {
+        fileError = `PDF has too many pages (limit ${MAX_PAGES})`;
+      }
+    }
   }
 }
 

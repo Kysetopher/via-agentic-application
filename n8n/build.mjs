@@ -51,6 +51,8 @@ const nodes = [
           config('min_text_chars', 200, 'number'),
           config('xlsx_path', '/home/node/.n8n-files/invoices.xlsx'),
           config('max_pdf_mb', 15, 'number'),
+          config('max_pages', 10, 'number'),
+          config('max_image_megapixels', 20, 'number'),
           config('tolerance', 0.011, 'number'),
         ],
       },
@@ -74,11 +76,11 @@ const nodes = [
     },
   },
   {
-    id: 'n-ispdf', name: 'Read PDF text first?', type: 'n8n-nodes-base.if', typeVersion: 2.2, position: [880, 200],
+    id: 'n-ispdf', name: 'Is PDF?', type: 'n8n-nodes-base.if', typeVersion: 2.2, position: [880, 200],
     parameters: {
       conditions: {
         options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' },
-        conditions: [{ id: 'c-pdf', leftValue: "={{ $json.kind === 'pdf' && $('Config').first().json.text_first }}", rightValue: '', operator: { type: 'boolean', operation: 'true', singleValue: true } }],
+        conditions: [{ id: 'c-pdf', leftValue: "={{ $json.kind === 'pdf' }}", rightValue: '', operator: { type: 'boolean', operation: 'true', singleValue: true } }],
         combinator: 'and',
       },
       options: {},
@@ -93,6 +95,18 @@ const nodes = [
     alwaysOutputData: true, onError: 'continueRegularOutput', // no text / unreadable text layer => fall back to sending the PDF itself
     // joinPages:false => one text per page, so repeated letterheads/footers can be dropped without touching real rows
     parameters: { operation: 'pdf', binaryPropertyName: 'data', options: { joinPages: false } },
+  },
+  {
+    id: 'n-pages', name: 'Within page limit?', type: 'n8n-nodes-base.if', typeVersion: 2.2, position: [1430, 100],
+    parameters: {
+      conditions: {
+        options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' },
+        // numpages is missing when the parser failed: let it through (the model/size limits still apply)
+        conditions: [{ id: 'c-pages', leftValue: "={{ !($json.numpages > Number($('Config').first().json.max_pages)) }}", rightValue: '', operator: { type: 'boolean', operation: 'true', singleValue: true } }],
+        combinator: 'and',
+      },
+      options: {},
+    },
   },
   {
     id: 'n-req', name: 'Build LLM request', type: 'n8n-nodes-base.code', typeVersion: 2, position: [880, 200],
@@ -188,10 +202,11 @@ const connections = {
   'Invoice webhook': { main: [link('Config')] },
   Config: { main: [link('Validate file')] },
   'Validate file': { main: [link('File OK?')] },
-  'File OK?': { main: [link('Read PDF text first?'), link('Build row')] },
-  'Read PDF text first?': { main: [link('PDF to binary'), link('Build LLM request')] },
+  'File OK?': { main: [link('Is PDF?'), link('Build row')] },
+  'Is PDF?': { main: [link('PDF to binary'), link('Build LLM request')] },
   'PDF to binary': { main: [link('Extract PDF text')] },
-  'Extract PDF text': { main: [link('Build LLM request')] },
+  'Extract PDF text': { main: [link('Within page limit?')] },
+  'Within page limit?': { main: [link('Build LLM request'), link('Build row')] },
   'Build LLM request': { main: [link('Call LLM')] },
   'Call LLM': { main: [link('Build row')] },
   'Build row': { main: [link('Read workbook')] },
