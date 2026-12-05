@@ -1,0 +1,19 @@
+# Local n8n for running the invoice workflow. `docker compose up -d`, then open http://localhost:5678
+services:
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:2.50.7   # pinned: the version this workflow was tested on
+    ports:
+      - "127.0.0.1:5678:5678"               # localhost only; not reachable from your LAN
+    environment:
+      - N8N_SECURE_COOKIE=false             # plain http on localhost. Set true (and use HTTPS) if you ever expose it
+      - WEBHOOK_URL=http://localhost:5678/
+      - N8N_DIAGNOSTICS_ENABLED=false       # no telemetry
+      - N8N_PERSONALIZATION_ENABLED=false
+      - N8N_PAYLOAD_SIZE_MAX=16             # MB, caps request bodies
+      - EXECUTIONS_DATA_PRUNE=true          # execution history holds the invoice PDFs; delete it after 72 h
+      - EXECUTIONS_DATA_MAX_AGE=72
+    volumes:
+      - n8n_data:/home/node/.n8n            # workflows + encrypted credentials
+      - ./output:/home/node/.n8n-files      # invoices.xlsx appears in ./output (n8n only lets file nodes use this folder)
+volumes:
+  n8n_data:

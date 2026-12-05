@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "via-agentic-stage2-invoice-extraction-schema",
+  "title": "Via Agentic Stage 2 invoice extraction schema",
+  "description": "Fields to extract from each sample supplier invoice. Dates must be ISO 8601 (YYYY-MM-DD). Currency must be an ISO 4217 code. Money fields are numbers with two decimal places. Extract the figures as printed. Do not silently correct arithmetic errors; flag those on the output row instead.",
+  "type": "object",
+  "required": [
+    "vendor",
+    "invoice_number",
+    "invoice_date",
+    "currency",
+    "line_items",
+    "subtotal",
+    "tax",
+    "total"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "vendor": {
+      "type": "string",
+      "description": "Legal supplier name as printed on the invoice (the vendor), not the bill-to customer."
+    },
+    "invoice_number": {
+      "type": "string",
+      "description": "Invoice number exactly as printed, including letters, dashes and leading zeros."
+    },
+    "invoice_date": {
+      "type": "string",
+      "format": "date",
+      "description": "Invoice date in ISO 8601 date format (YYYY-MM-DD), converted from the printed date."
+    },
+    "currency": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 3,
+      "description": "ISO 4217 currency code as printed (for example USD or EUR).",
+      "examples": [
+        "USD",
+        "EUR"
+      ]
+    },
+    "line_items": {
+      "type": "array",
+      "description": "Every line in the item table, in printed order, including discounts and shipping when they appear as line items. Do not invent rows that are only shown in a totals box.",
+      "items": {
+        "type": "object",
+        "required": [
+          "description",
+          "quantity",
+          "unit_price",
+          "line_total"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "description": "Line description as printed. SKU or article numbers may be omitted from this field if they sit in their own column."
+          },
+          "quantity": {
+            "type": "number",
+            "description": "Quantity as printed."
+          },
+          "unit_price": {
+            "type": "number",
+            "description": "Unit price as printed, in the invoice currency, including a negative sign for discount lines."
+          },
+          "line_total": {
+            "type": "number",
+            "description": "Line total as printed, in the invoice currency, including a negative sign for discount lines."
+          }
+        }
+      }
+    },
+    "subtotal": {
+      "type": "number",
+      "description": "Amount before tax, as printed (labeled Subtotal or Subtotal / Netto). This should equal the sum of line_item line_total values, including any discount and shipping lines."
+    },
+    "tax": {
+      "type": "number",
+      "description": "Tax amount as printed (sales tax or VAT / MwSt.), not the tax rate."
+    },
+    "total": {
+      "type": "number",
+      "description": "Grand total as printed (Total due or Rechnungsbetrag). Extract the printed figure even if it does not equal subtotal + tax."
+    }
+  }
+}
