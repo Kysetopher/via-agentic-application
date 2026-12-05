@@ -3,6 +3,13 @@
 An n8n workflow that takes a supplier invoice (PDF, PNG or JPEG), extracts the data with an LLM, and appends one row per
 invoice to an `.xlsx` file. Anything unreadable or inconsistent becomes a **Needs review** row instead of failing.
 
+## Walkthrough video (2 min 54 s)
+
+[![Watch the walkthrough: invoice to Excel, and what happens when it's wrong](docs/walkthrough-poster.png)](docs/walkthrough.mp4)
+
+Click the picture to play it (GitHub opens a player). It covers the requirements, the workflow, validation, error handling, security and
+anti-abuse, the review process, how it was tested, and the model findings.
+
 ```
 POST /webhook/invoices -> Config -> Validate file -> File OK? --no--------------------------------------+
                                                        | yes                                            |

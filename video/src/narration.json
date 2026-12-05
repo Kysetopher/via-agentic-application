@@ -1,60 +1,166 @@
 {
-  "title": [[0, "Invoice PDF to Excel: one n8n workflow."]],
-  "brief": [
-    [0, "The brief: take a supplier invoice by webhook, extract the fields with an LLM, and add one row to an Excel file."],
-    [4.5, "Swap the model in one place, flag problems as Needs review, and keep the keys out of the export."]
-  ],
-  "overview": [[0, "Twenty nodes in three stages. The amber lines send a bad invoice straight to a Needs review row."]],
-  "tour": [
-    [0, "This is the real workflow, running in n8n."],
-    [3.5, "Intake checks the file."],
-    [7, "Extract reads it with the model."],
-    [10.5, "Write adds the row to the spreadsheet."]
-  ],
-  "intake": [
-    [1, "The webhook needs an API key, and the key is kept in n8n credentials."],
-    [4.5, "One Config node holds the model, the limits and the timeout."],
-    [8, "The file type comes from its bytes, not its name, and size and page caps are checked."],
-    [12, "A bad file skips the model and still becomes a Needs review row."]
-  ],
-  "extract": [
-    [1, "If a PDF has a text layer, only the text goes to the model. It is cheaper and needs no vision."],
-    [5, "Scans and images are sent as the PDF or the image itself."],
-    [9, "More than ten pages is rejected before any model call."],
-    [13, "One call, a strict JSON schema, one try."],
-    [17, "Then I check the arithmetic: the lines add up to the subtotal, and subtotal plus tax equals the total."],
-    [21, "For text PDFs, every value must also appear in the document, which catches invented or misread numbers."],
-    [25, "Failures get a reason code and a short, plain note."]
-  ],
-  "write": [
-    [1, "Existing rows are read back and the new row is appended."],
-    [4.5, "If the workbook cannot be read, it is never overwritten."],
-    [8, "The workbook is rebuilt and written to disk."],
-    [12, "The webhook answers with documented JSON: status, notes, the row and how it was extracted."]
-  ],
-  "config": [
-    [0, "To swap the model, change two fields in the Config node."],
-    [5, "The API key sits in an n8n credential, so the exported workflow holds only its name."],
-    [10, "The Call LLM node picks that credential by name. Nothing is typed into the node."],
-    [14.5, "Moving to OpenAI means a new base URL, a new model and the OpenAI key."]
-  ],
-  "results": [
-    [0, "Run one: a clean text invoice. Status OK."],
-    [6.5, "Run two: a German, multi-page invoice with a discount line. Also OK."],
-    [13, "Run three: a scan. The totals do not add up, so it is Needs review."],
-    [19.5, "These are the three rows in the Excel file. Needs review rows say why."]
-  ],
-  "flag": [
-    [0, "Why Cedarfold is flagged: the lines match the subtotal and the tax is right, but the printed total is 3.00 too high."],
-    [6, "The model read it correctly. The error is in the invoice."]
-  ],
-  "runs": [[0, "Every run is logged in n8n. Green means each node succeeded."]],
-  "limits": [
-    [0, "Guards: 15 megabytes, ten pages, twenty megapixels, and an API key."],
-    [4, "Limits: scans cannot be text-verified, so they carry a note. No local OCR, and one try per invoice."]
-  ],
-  "ai": [
-    [0, "I built this with Claude Code, which wrote and tested the code against a live n8n."],
-    [4.5, "The extraction runs on an OpenRouter model. The design choices were mine."]
+ "title": [
+  [
+   0,
+   "Invoice to Excel: what happens when it's wrong."
   ]
+ ],
+ "requirements": [
+  [
+   0,
+   "The minimum requirements are all met."
+  ],
+  [
+   3,
+   "A webhook takes an invoice, a model reads it, a row lands in Excel."
+  ],
+  [
+   10,
+   "Swap the model in one place, keys stay out of the export."
+  ]
+ ],
+ "tour": [
+  [
+   0,
+   "The workflow, running in n8n."
+  ],
+  [
+   3,
+   "Twenty nodes, three stages."
+  ]
+ ],
+ "intake": [
+  [
+   0,
+   "Intake: a file check before any model call."
+  ]
+ ],
+ "extract": [
+  [
+   0,
+   "Extract: text PDFs send only text; scans send the file."
+  ]
+ ],
+ "write": [
+  [
+   0,
+   "Write: add the row, and save only if it's safe."
+  ]
+ ],
+ "validation": [
+  [
+   0.5,
+   "First, the math: lines, tax and total must agree."
+  ],
+  [
+   7,
+   "For text PDFs, every value must also appear in the document."
+  ],
+  [
+   13.5,
+   "Dates and amounts must be well-formed."
+  ]
+ ],
+ "errors": [
+  [
+   0.5,
+   "Whatever goes wrong, the invoice still gets a row."
+  ],
+  [
+   6.5,
+   "Errors become generic notes, so nothing sensitive leaks."
+  ],
+  [
+   12,
+   "Timeouts say to retry, and the workbook is never overwritten."
+  ]
+ ],
+ "security": [
+  [
+   0.5,
+   "The webhook needs an API key; the model key stays in n8n."
+  ],
+  [
+   6.5,
+   "Size, page and image caps reject costly files early."
+  ],
+  [
+   12,
+   "Filenames are cleaned, and only known fields are kept."
+  ]
+ ],
+ "review": [
+  [
+   0.5,
+   "Every invoice ends as OK, or as Needs review."
+  ],
+  [
+   5,
+   "Nothing is dropped. Nothing fails silently."
+  ]
+ ],
+ "flag": [
+  [
+   0.5,
+   "The Cedarfold scan's total is three dollars too high."
+  ],
+  [
+   5.5,
+   "The model read it correctly, so the row is flagged."
+  ]
+ ],
+ "scangap": [
+  [
+   0.5,
+   "Scans can't be checked against text, so they're labeled not text-verified."
+  ]
+ ],
+ "results": [
+  [
+   0.5,
+   "Three samples: two OK, one flagged."
+  ]
+ ],
+ "testing": [
+  [
+   0.5,
+   "Testing used a fake model server to force failures."
+  ],
+  [
+   5,
+   "Plus junk files, oversized images, and long PDFs."
+  ],
+  [
+   9.5,
+   "And the real samples, checked by hand."
+  ]
+ ],
+ "models": [
+  [
+   0.5,
+   "The free Nemotron model got all three samples right."
+  ],
+  [
+   5,
+   "But it was slow, and needed a vendor-name cleanup."
+  ],
+  [
+   9.5,
+   "Paid models couldn't be tested; there were no credits."
+  ],
+  [
+   14,
+   "I'd recommend a small paid vision model."
+  ]
+ ],
+ "ai": [
+  [
+   0.5,
+   "Claude Code wrote and tested the code with me."
+  ],
+  [
+   5,
+   "The extraction runs on OpenRouter; the design choices were mine."
+  ]
+ ]
 }
