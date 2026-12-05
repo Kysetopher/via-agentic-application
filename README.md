@@ -40,12 +40,14 @@ That catches invented or misread values. It cannot be done for scans and images,
 1. **Run n8n.** `docker compose up -d`, then open <http://localhost:5678> and create the owner account.
    (No Docker? `npx n8n` works too; see "Running without Docker" below.)
 2. **Import the workflow.** Workflows -> Import from file -> `n8n/invoice-extraction.workflow.json`.
-3. **Create two credentials** (Credentials -> Create -> *Header Auth*). Names must match so the nodes pick them up:
+3. **Create two credentials** (Credentials -> Create -> *Header Auth*):
 
-   | Credential name | Header name | Header value | Used by |
+   | Suggested name | Header name | Header value | Used by |
    |---|---|---|---|
    | `LLM API key` | `Authorization` | `Bearer <your OpenRouter/OpenAI key>` | *Call LLM* node |
    | `Invoice webhook key` | `X-API-Key` | any long random string you choose | *Invoice webhook* node |
+
+   The names are only labels. If n8n does not pick a credential up on import (or you named it differently, e.g. the default "Header Auth account"), open the node and select it in the *Credential* dropdown, then publish.
 
    Keys live only in n8n's encrypted credential store. The exported JSON contains credential *names*, never values.
 4. **Publish** the workflow (top-right toggle). Wait about 10 seconds for the webhook to register.
@@ -73,7 +75,7 @@ Everything is in one place: the **Config** node.
 | `max_image_megapixels` | Largest accepted PNG/JPEG, read from the file header (a 12 MP phone photo is fine; 6000x4000 = 24 MP is not) | `20` |
 
 To switch to OpenAI directly: `llm_base_url = https://api.openai.com/v1`, `llm_model = gpt-4o-mini`, and put your OpenAI key in the
-`LLM API key` credential. No other node changes.
+LLM credential (the one on the *Call LLM* node). No other node changes.
 
 **The model must support structured outputs** (`response_format: json_schema` with `strict: true`). The workflow always requests it: the field
 definitions and descriptions come from `data/schema.json`, converted at build time into the strict form providers require, so the model's reply

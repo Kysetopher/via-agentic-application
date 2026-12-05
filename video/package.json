@@ -1,0 +1,11 @@
+{
+  "name": "via-agentic-walkthrough",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Remotion walkthrough video for the Stage 2 take-home. node_modules is a junction to the production studio's install (no download).",
+  "scripts": {
+    "dev": "remotion studio src/index.ts",
+    "still": "remotion still src/index.ts Walkthrough out/frame.png",
+    "render": "remotion render src/index.ts Walkthrough out/walkthrough.mp4"
+  }
+}

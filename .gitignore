@@ -1,3 +1,5 @@
 .env
 output/
 node_modules/
+video/node_modules
+video/out

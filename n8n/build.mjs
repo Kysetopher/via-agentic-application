@@ -97,7 +97,7 @@ const nodes = [
     parameters: { operation: 'pdf', binaryPropertyName: 'data', options: { joinPages: false } },
   },
   {
-    id: 'n-pages', name: 'Within page limit?', type: 'n8n-nodes-base.if', typeVersion: 2.2, position: [1430, 100],
+    id: 'n-pages', name: 'Within page limit?', type: 'n8n-nodes-base.if', typeVersion: 2.2, position: [1540, 100],
     parameters: {
       conditions: {
         options: { caseSensitive: true, leftValue: '', typeValidation: 'loose' },
@@ -195,7 +195,7 @@ const nodes = [
 // make room for the three new nodes in the editor layout
 const SHIFT = new Set(['Build LLM request', 'Call LLM', 'Build row', 'Read workbook', 'Workbook exists?', 'Read existing rows',
   'Append row', 'Safe to write?', 'Make xlsx', 'Write workbook', 'Finalize response', 'Respond', 'Note: review']);
-for (const n of nodes) if (SHIFT.has(n.name)) n.position[0] += 660;
+for (const n of nodes) if (SHIFT.has(n.name)) n.position[0] += 880;
 
 const link = (to) => [{ node: to, type: 'main', index: 0 }];
 const connections = {
