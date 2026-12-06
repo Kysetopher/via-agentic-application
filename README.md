@@ -7,7 +7,7 @@ invoice to an `.xlsx` file. Anything unreadable or inconsistent becomes a **Need
 
 https://github.com/user-attachments/assets/eb2dfc9a-9aee-4a04-bf05-d43dacb8814a
 
-Click the picture to play it (GitHub opens a player). It covers the requirements, the workflow, validation, error handling, security and
+Covers the requirements, the workflow, validation, error handling, security and
 anti-abuse, the review process, how it was tested, and the model findings.
 
 
