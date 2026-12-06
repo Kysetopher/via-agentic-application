@@ -10,15 +10,11 @@ invoice to an `.xlsx` file. Anything unreadable or inconsistent becomes a **Need
 Click the picture to play it (GitHub opens a player). It covers the requirements, the workflow, validation, error handling, security and
 anti-abuse, the review process, how it was tested, and the model findings.
 
-```
-POST /webhook/invoices -> Config -> Validate file -> File OK? --no--------------------------------------+
-                                                       | yes                                            |
-                                                  PDF? |                                                v
-   yes: PDF to binary -> Extract PDF text -> Within page limit? -+-> Build LLM request -> Call LLM -> Build row
-   no (image) -------------------------------------------------+   (too long: straight to Build row)  |
-                                                                  Read workbook -> Append row -> Safe to write? -> Make xlsx
-                                                                  -> Write workbook -> Finalize response -> Respond (JSON)
-```
+
+
+https://github.com/user-attachments/assets/eb2dfc9a-9aee-4a04-bf05-d43dacb8814a
+
+
 
 **What the model is sent** (cheapest input that works, reported as `extraction_mode` in the response):
 
