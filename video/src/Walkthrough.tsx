@@ -1,5 +1,5 @@
 import React from 'react';
-import { AbsoluteFill, Img, Sequence, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
+import { AbsoluteFill, Freeze, Img, OffthreadVideo, Sequence, interpolate, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import { Canvas } from './Canvas';
 import { C, ROWS } from './data';
 import narration from './narration.json';
@@ -11,10 +11,7 @@ const s = (sec: number) => Math.round(sec * FPS);
 const SCENES = [
   { id: 'title', sec: 4 },
   { id: 'requirements', sec: 16 },
-  { id: 'tour', sec: 8 },
-  { id: 'intake', sec: 6 },
-  { id: 'extract', sec: 7 },
-  { id: 'write', sec: 6 },
+  { id: 'live', sec: 22 },
   { id: 'validation', sec: 19 },
   { id: 'errors', sec: 17.5 },
   { id: 'security', sec: 17.5 },
@@ -394,8 +391,82 @@ const AI: React.FC = () => (
   </Frame>
 );
 
+
+// ---- the live run: a REAL recording of one invoice going through n8n (video/footage/record-run.mjs) ----
+// Source clip times (seconds). The model wait (S3) is sped up and labelled as such; everything else is real time.
+const SEGS = [
+  { from: 8.8, to: 12.6, rate: 1 },     // cursor to Execute, click, "waiting for the test call"
+  { from: 12.6, to: 16.2, rate: 1 },    // invoice arrives, intake + extract nodes light up
+  { from: 16.2, to: 32.0, rate: 3.76 }, // waiting for the model (sped up)
+  { from: 32.0, to: 40.1, rate: 1 },    // model done, camera follows to the write stage, response
+];
+const SEG_FRAMES = SEGS.map((g) => Math.round(((g.to - g.from) / g.rate) * FPS));
+const SEG_START = SEG_FRAMES.map((_, i) => SEG_FRAMES.slice(0, i).reduce((a, b) => a + b, 0));
+const SW = 1834; // video shown at 0.716 scale; the top 60 source px (n8n header) are cropped off
+const SH = Math.round((1440 * SW) / 2560);
+
+const LiveRun: React.FC = () => {
+  const f = useCurrentFrame();
+  const sec = f / FPS;
+  const inRange = (a: number, b: number) => sec >= a && sec < b;
+  const stage = inRange(3.8, 7.4) ? ['1 · Intake', 'webhook, Config node, file check'] : inRange(7.4, 11.6) ? ['2 · Extract', 'text PDF → text only, then the model call'] : sec >= 11.6 ? ['3 · Write', 'add the row, save only if safe'] : null;
+  const row = ROWS[0];
+  const pop = (at: number) => interpolate(f, [s(at), s(at) + 12], [0, 1], clamp);
+  const respAt = 15.45;
+  return (
+    <Frame>
+      <Heading kicker="The workflow, live" title="One real invoice, start to finish" />
+      <div style={{ position: 'absolute', left: 43, top: 120, width: SW, height: 960, overflow: 'hidden', borderRadius: 12, border: `1px solid ${C.line}`, background: '#000' }}>
+        {SEGS.map((g, i) => (
+          <Sequence key={i} from={SEG_START[i]} durationInFrames={SEG_FRAMES[i]}>
+            <OffthreadVideo src={staticFile('run/run.mp4')} startFrom={Math.round(g.from * FPS)} endAt={Math.round(g.to * FPS)} playbackRate={g.rate} muted style={{ width: SW, height: SH, marginTop: -43 }} />
+          </Sequence>
+        ))}
+        <Sequence from={SEG_START[3] + SEG_FRAMES[3]}>
+          <Freeze frame={0}>
+            <OffthreadVideo src={staticFile('run/run.mp4')} startFrom={1200} endAt={1203} muted style={{ width: SW, height: SH, marginTop: -43 }} />
+          </Freeze>
+        </Sequence>
+      </div>
+      {stage && (
+        <div style={{ position: 'absolute', right: 60, top: 38, textAlign: 'right' }}>
+          <div style={{ display: 'inline-block', background: 'rgba(14,17,22,.9)', border: `2px solid ${C.orange}`, borderRadius: 999, padding: '6px 24px', fontSize: 34, fontWeight: 800 }}>{stage[0]}</div>
+          <div style={{ fontSize: 24, color: C.dim, marginTop: 6 }}>{stage[1]}</div>
+        </div>
+      )}
+      {inRange(7.4, 11.6) && (
+        <div style={{ position: 'absolute', left: 760, top: 470, background: 'rgba(14,17,22,.92)', border: `2px solid ${C.amber}`, color: C.amber, borderRadius: 999, padding: '8px 26px', fontSize: 30, fontWeight: 700 }}>model call, sped up about 4×</div>
+      )}
+      {sec >= 3.7 && (
+        <div style={{ position: 'absolute', left: 70, top: 770, width: 780, height: 262, opacity: pop(3.7), background: 'rgba(14,17,22,.94)', border: `1px solid ${C.line}`, borderRadius: 12, padding: '16px 22px', fontFamily: mono, fontSize: 21, lineHeight: 1.45 }}>
+          <div><span style={{ color: C.green }}>$</span> curl -X POST localhost:5678/webhook/invoices \</div>
+          <div style={{ paddingLeft: 24 }}>-H "X-API-Key: ••••" -F "file=@invoice-01-clean.pdf"</div>
+          {sec >= respAt && (
+            <div style={{ marginTop: 12, opacity: pop(respAt), color: C.text }}>
+              <div>{'{'} <span style={{ color: C.green }}>"status": "OK"</span>,</div>
+              <div style={{ paddingLeft: 24 }}>"extraction_mode": "text", "text_verified": true {'}'}</div>
+            </div>
+          )}
+        </div>
+      )}
+      {sec >= respAt && (
+        <div style={{ position: 'absolute', left: 1070, top: 770, width: 780, height: 262, opacity: pop(respAt), background: 'rgba(14,17,22,.94)', border: `1px solid ${C.line}`, borderRadius: 12, overflow: 'hidden' }}>
+          <div style={{ background: '#1f6f43', padding: '10px 20px', fontSize: 22, fontWeight: 700 }}>invoices.xlsx · new row</div>
+          <div style={{ padding: '16px 20px', fontSize: 24, lineHeight: 1.7 }}>
+            <div style={{ display: 'flex', color: C.dim, fontSize: 20, gap: 20 }}><div style={{ width: 300 }}>Vendor</div><div style={{ width: 190 }}>Invoice #</div><div style={{ width: 100 }}>Total</div><div>Status</div></div>
+            <div style={{ display: 'flex', gap: 20, alignItems: 'center', background: 'rgba(62,207,142,.12)', borderRadius: 6, padding: '6px 0' }}>
+              <div style={{ width: 300 }}>{row.vendor}</div><div style={{ width: 190, fontFamily: mono, fontSize: 21 }}>{row.no}</div><div style={{ width: 100 }}>{row.total.toFixed(2)}</div><Badge ok />
+            </div>
+            <div style={{ color: C.dim, fontSize: 21, marginTop: 10 }}>One row added at the end; existing rows untouched.</div>
+          </div>
+        </div>
+      )}
+    </Frame>
+  );
+};
+
 const MAP: Record<string, React.FC> = {
-  title: Title, requirements: Requirements, tour: Tour, intake: Intake, extract: Extract, write: Write,
+  title: Title, requirements: Requirements, live: LiveRun,
   validation: Validation, errors: Errors, security: Security, review: Review, flag: Flag, scangap: ScanGap,
   results: Results, testing: Testing, models: Models, ai: AI,
 };

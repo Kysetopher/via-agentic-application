@@ -2,3 +2,5 @@ node_modules
 out
 footage/*.html
 footage/*.png
+footage/run/
+public/run/

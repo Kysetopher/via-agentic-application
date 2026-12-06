@@ -19,31 +19,21 @@
    "Swap the model in one place, keys stay out of the export."
   ]
  ],
- "tour": [
+ "live": [
   [
-   0,
-   "The workflow, running in n8n."
+   0.3,
+   "The workflow, running in n8n. Twenty nodes, three stages."
   ],
   [
-   3,
-   "Twenty nodes, three stages."
-  ]
- ],
- "intake": [
-  [
-   0,
+   5.2,
    "Intake: a file check before any model call."
-  ]
- ],
- "extract": [
+  ],
   [
-   0,
+   9.4,
    "Extract: text PDFs send only text; scans send the file."
-  ]
- ],
- "write": [
+  ],
   [
-   0,
+   13.3,
    "Write: add the row, and save only if it's safe."
   ]
  ],
